@@ -3,6 +3,7 @@ from datetime import datetime
 
 from app.providers.search import SearchProvider
 from app.providers.llm import LLMProvider
+from app.providers.maps import MapPlaceResult, MapProvider, MapRouteResult
 from app.providers.weather import WeatherProvider
 
 
@@ -246,70 +247,89 @@ class WeatherTool:
 
 class RouteTool:
     name = "route_planner"
-    description = "Builds local-friendly route options with deterministic fallback guidance."
+    description = "Builds local-friendly route options with live map data when configured."
     category = "utility"
 
     def __init__(self) -> None:
         self.llm_provider = LLMProvider()
+        self.map_provider = MapProvider()
 
     async def run(self, request: str) -> ToolResult:
         cleaned_request = " ".join(request.split()) or "the requested route"
-        fallback = (
-            "Route guidance:\n"
-            f"- Route/context: {cleaned_request[:160]}\n"
-            "- Suggested mode: start with public transit, then use walking for the final leg.\n"
-            "- Backup option: use ride-hailing if transfer time or weather becomes unfavorable.\n"
-            "- Planning hint: group nearby stops before crossing town to reduce backtracking.\n"
-            "- Data source: deterministic fallback; configure a real maps provider later for live routes."
-        )
-        output = await self.llm_provider.generate_tool_guidance(
-            "Route guidance",
-            cleaned_request,
-            [
-                "primary route option",
-                "backup route option",
-                "transfer, walking, and timing caveats",
-            ],
-            fallback,
-        )
+        origin, destination = self._extract_route_points(cleaned_request)
+        route = await self.map_provider.route(origin, destination)
+        if route.source in {"amap", "baidu"}:
+            return ToolResult(
+                name=self.name,
+                output="\n".join(
+                    [
+                        route.summary,
+                        f"- Request: {cleaned_request}",
+                        f"- Origin evidence: {route.origin}",
+                        f"- Destination evidence: {route.destination}",
+                    ]
+                ),
+            )
+
         return ToolResult(
             name=self.name,
-            output=output,
+            output="\n".join([route.summary, f"- Request: {cleaned_request}"]),
         )
+
+    def _extract_route_points(self, request: str) -> tuple[str, str]:
+        separators = [" to ", " -> ", "→", "到", "去"]
+        for separator in separators:
+            if separator in request:
+                left, right = request.split(separator, 1)
+                origin = left.rsplit(" ", 1)[-1] if separator == " to " else left
+                return origin.strip(" ，,。."), right.strip(" ，,。.")
+        return "当前位置", request
 
 
 class FoodTool:
     name = "food_recommender"
-    description = "Suggests local-friendly dining options with deterministic fallback guidance."
+    description = "Suggests dining options with live map POI data when configured."
     category = "lifestyle"
 
     def __init__(self) -> None:
         self.llm_provider = LLMProvider()
+        self.map_provider = MapProvider()
 
     async def run(self, request: str) -> ToolResult:
         cleaned_request = " ".join(request.split()) or "the requested dining context"
-        fallback = (
-            "Food recommendations:\n"
-            f"- Dining context: {cleaned_request[:160]}\n"
-            "- Option 1: choose a neighborhood noodle or dumpling spot for a quick local meal.\n"
-            "- Option 2: add a cafe stop near the main route for rest and note-taking.\n"
-            "- Option 3: reserve one flexible dinner choice so the plan can adapt to energy and weather.\n"
-            "- Data source: deterministic fallback; configure a real local review provider later for live picks."
-        )
-        output = await self.llm_provider.generate_tool_guidance(
-            "Food recommendations",
-            cleaned_request,
-            [
-                "nearby dining options",
-                "coffee or rest stop",
-                "reservation, timing, and budget caveats",
-            ],
-            fallback,
-        )
-        return ToolResult(
-            name=self.name,
-            output=output,
-        )
+        query = self._extract_food_query(cleaned_request)
+        places = await self.map_provider.places(query)
+        return ToolResult(name=self.name, output=self._format_places(places, cleaned_request))
+
+    def _extract_food_query(self, request: str) -> str:
+        lowered = request.lower()
+        if "coffee" in lowered or "咖啡" in request:
+            return "咖啡"
+        if "brunch" in lowered or "早午餐" in request:
+            return "早午餐"
+        if "dinner" in lowered or "晚餐" in request:
+            return "餐厅"
+        return "餐厅"
+
+    def _format_places(self, result: MapPlaceResult, request: str) -> str:
+        lines = [
+            "Food recommendations:",
+            f"- Request: {request}",
+            f"- Query: {result.query}",
+            f"- City: {result.city}",
+            f"- Data source: {result.source} {'live POI search' if result.source in {'amap', 'baidu'} else 'deterministic fallback POI guidance'}.",
+        ]
+        for index, place in enumerate(result.places[:5], start=1):
+            details = [place.address]
+            if place.category:
+                details.append(place.category)
+            if place.distance:
+                details.append(f"distance {place.distance} m")
+            if place.tel:
+                details.append(f"tel {place.tel}")
+            lines.append(f"- Option {index}: {place.name} ({'; '.join(item for item in details if item)})")
+        lines.append("- Selection hint: choose the option closest to the route and verify opening hours before departure.")
+        return "\n".join(lines)
 
 
 class DealTool:

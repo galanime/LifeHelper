@@ -25,11 +25,14 @@ class TaskDecomposer:
         if intent == "planning":
             return [
                 TaskNode(id="task-search", title="Collect planning context", tool="web_search"),
+                TaskNode(id="task-weather", title="Check weather constraints", tool="weather_lookup"),
+                TaskNode(id="task-route", title="Plan route options", tool="route_planner"),
+                TaskNode(id="task-food", title="Find local dining candidates", tool="food_recommender"),
                 TaskNode(
                     id="task-plan",
                     title="Build draft plan",
                     tool="calendar_manager",
-                    depends_on=["task-search"],
+                    depends_on=["task-search", "task-weather", "task-route", "task-food"],
                 ),
                 TaskNode(
                     id="task-summary",

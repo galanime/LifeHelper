@@ -6,8 +6,17 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          antd: ["antd", "@ant-design/icons"],
+        manualChunks(id) {
+          const moduleId = id.replaceAll("\\", "/");
+          if (!moduleId.includes("/node_modules/")) return undefined;
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(moduleId)) return "react-runtime";
+          if (moduleId.includes("/node_modules/@ant-design/icons/")) return "antd-icons";
+          if (moduleId.includes("/node_modules/rc-") || moduleId.includes("/node_modules/@rc-component/")) {
+            return "antd-runtime";
+          }
+          if (moduleId.includes("/node_modules/@ant-design/")) return "antd-runtime";
+          if (moduleId.includes("/node_modules/antd/")) return "antd-components";
+          return "vendor";
         },
       },
     },

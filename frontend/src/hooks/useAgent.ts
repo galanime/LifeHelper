@@ -42,7 +42,7 @@ function isChatResponse(value: unknown): value is ChatResponse {
 
 export function useAgent() {
   const [message, setMessage] = useState(
-    "Please plan a one day Shanghai weekend trip and turn it into an organized answer."
+    "帮我规划一个上海周六轻松出行方案，包含天气、交通、晚餐和一段总结。"
   );
   const [result, setResult] = useState<ChatResponse | null>(null);
   const [session, setSession] = useState<SessionSnapshot | null>(null);

@@ -13,6 +13,21 @@ def test_intent_analyzer_supports_chinese_planning() -> None:
     assert result.category == "planning"
 
 
+def test_intent_analyzer_prioritizes_chinese_multi_tool_planning() -> None:
+    analyzer = IntentAnalyzer()
+    result = analyzer.analyze("帮我规划一个上海周六轻松出行方案，包含天气、交通、晚餐和一段总结笔记。")
+
+    assert result.category == "planning"
+    assert result.recommended_tools == [
+        "web_search",
+        "weather_lookup",
+        "route_planner",
+        "food_recommender",
+        "calendar_manager",
+        "note_generator",
+    ]
+
+
 def test_intent_analyzer_supports_weather_requests() -> None:
     analyzer = IntentAnalyzer()
     result = analyzer.analyze("What is the weather forecast for Shanghai this weekend?")

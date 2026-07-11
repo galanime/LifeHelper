@@ -8,7 +8,7 @@ from app.agent.intents import IntentAnalyzer
 from app.agent.reliability import ReliabilityManager
 from app.agent.scheduler import ToolScheduler
 from app.agent.session import SessionManager
-from app.agent.tasks import TaskDecomposer
+from app.agent.tasks import TaskDecomposer, TaskNode
 from app.agent.tracing import TraceLogger, TraceTimer
 from app.config import settings
 from app.providers.llm import LLMProvider
@@ -163,6 +163,8 @@ class AgentService:
         search_ready = search_provider == "mock" or self.search_tool.search_provider.is_configured()
         weather_provider = self.weather_tool.weather_provider.provider
         weather_ready = weather_provider == "mock" or self.weather_tool.weather_provider.is_configured()
+        map_provider = self.route_tool.map_provider.provider
+        map_ready = map_provider == "mock" or self.route_tool.map_provider.is_configured()
         session_backend = self.sessions.store.__class__.__name__.removesuffix("SessionStore").lower()
         session_ready = True
         if session_backend == "redis":
@@ -192,6 +194,13 @@ class AgentService:
             weather_message = (
                 f"{weather_provider} weather was requested but is missing WEATHER_BASE_URL or WEATHER_GEOCODING_URL."
             )
+
+        if map_provider == "mock":
+            map_message = "Map is using mock mode."
+        elif map_ready:
+            map_message = f"{map_provider} map provider is configured."
+        else:
+            map_message = f"{map_provider} map provider was requested but is missing the matching API key."
 
         if settings.session_backend == "memory":
             session_message = "Memory session persistence is active."
@@ -227,6 +236,9 @@ class AgentService:
             weather_provider=weather_provider,
             weather_ready=weather_ready,
             weather_message=weather_message,
+            map_provider=map_provider,
+            map_ready=map_ready,
+            map_message=map_message,
             session_backend=session_backend,
             session_ready=session_ready,
             session_message=session_message,
@@ -241,6 +253,7 @@ class AgentService:
             "service": True,
             "search": settings.search_provider == "mock" or self.search_tool.search_provider.is_configured(),
             "weather": settings.weather_provider == "mock" or self.weather_tool.weather_provider.is_configured(),
+            "map": settings.map_provider == "mock" or self.route_tool.map_provider.is_configured(),
             "session": settings.session_backend == "memory"
             or (settings.session_backend == "redis" and bool(settings.redis_url))
             or (settings.session_backend == "postgres" and bool(settings.database_url)),
@@ -252,6 +265,7 @@ class AgentService:
         messages = [
             runtime.search_message,
             runtime.weather_message,
+            runtime.map_message,
             runtime.session_message,
             runtime.queue_message,
             runtime.auth_message,
@@ -485,6 +499,7 @@ class AgentService:
                 title=self._replay_title(step.step, step.tool),
                 detail=step.detail,
                 status=step.status,
+                task_id=step.task_id,
                 tool=step.tool,
                 started_at=step.started_at,
                 duration_ms=step.duration_ms,
@@ -618,9 +633,29 @@ class AgentService:
         context_outputs: dict[str, str] = {}
         completed_steps: list[str] = []
         pending_steps: list[str] = []
+        scheduled_tasks: list[TaskNode] = []
+        failed_task_ids: set[str] = set()
         retry_count = 0
 
         def update_progress(status: str, current_step: str, current_tool: str | None = None) -> None:
+            progress_tasks = [
+                TaskNodeModel(
+                    id=task.id,
+                    title=task.title,
+                    tool=task.tool,
+                    depends_on=task.depends_on,
+                    status=(
+                        "partial"
+                        if task.id in failed_task_ids
+                        else "done"
+                        if task.id in completed_steps
+                        else "running"
+                        if task.id == current_step
+                        else "pending"
+                    ),
+                )
+                for task in scheduled_tasks
+            ]
             self.progress_snapshots[payload.session_id] = ProgressSnapshotResponse(
                 session_id=payload.session_id,
                 status=status,
@@ -629,6 +664,7 @@ class AgentService:
                 completed_steps=completed_steps,
                 pending_steps=pending_steps,
                 errors=errors,
+                tasks=progress_tasks,
                 trace_tail=trace.export()[-5:],
             )
 
@@ -666,7 +702,7 @@ class AgentService:
                 if task.tool == self.search_tool.name:
                     return await self.search_tool.run(payload.message)
                 if task.tool == self.calendar_tool.name:
-                    prior = context_outputs.get("task-search", payload.message)
+                    prior = self._dependency_context(task.depends_on, context_outputs) or payload.message
                     return await self.calendar_tool.run("draft_plan", context=prior)
                 if task.tool == self.weather_tool.name:
                     return await self.weather_tool.run(payload.message)
@@ -690,10 +726,12 @@ class AgentService:
 
             if isinstance(result, dict) and "error" in result:
                 errors.append(result["error"])
+                failed_task_ids.add(task.id)
                 trace.add(
                     "tool",
                     f"Tool failed after {attempts} attempts: {result['error']}",
                     "error",
+                    task_id=task.id,
                     tool=task.tool,
                     error_category=error_category,
                     started_at=tool_timer.started_at,
@@ -713,6 +751,7 @@ class AgentService:
                 "tool",
                 f"{result.output} (attempts: {attempts})",
                 "done",
+                task_id=task.id,
                 tool=task.tool,
                 started_at=tool_timer.started_at,
                 duration_ms=tool_timer.elapsed_ms(),
@@ -822,10 +861,31 @@ class AgentService:
         original_message: str,
         errors: list[str],
     ) -> str:
-        suffix = f"\nErrors: {'; '.join(errors)}" if errors else ""
-        context = "\n".join(f"{key}: {value}" for key, value in outputs.items()) or original_message
+        evidence_context = "\n".join(f"[{key}]\n{value}" for key, value in outputs.items())
+        if not evidence_context:
+            evidence_context = f"[user_request]\n{original_message}"
+        context = (
+            "Answer strictly from the evidence below. Do not invent live facts, places, prices, times, "
+            "traffic, weather, opening hours, or coupons that are not present in the evidence. "
+            "If evidence is fallback or incomplete, say so explicitly and give a verification step.\n\n"
+            f"Evidence:\n{evidence_context}"
+        )
         final_answer = await self.llm_provider.compose_final_answer(intent, original_message, context)
-        return f"{final_answer}{suffix}"
+        evidence_lines = [
+            "",
+            "Evidence used:",
+            *[f"- {key}" for key in outputs],
+        ]
+        if errors:
+            evidence_lines.extend(["Limitations:", *[f"- {error}" for error in errors]])
+        return f"{final_answer}\n{chr(10).join(evidence_lines)}"
+
+    def _dependency_context(self, dependencies: list[str], outputs: dict[str, str]) -> str:
+        return "\n".join(
+            f"{dependency}: {outputs[dependency]}"
+            for dependency in dependencies
+            if dependency in outputs
+        )
 
 
 agent_service = AgentService()

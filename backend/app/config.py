@@ -26,6 +26,11 @@ class Settings(BaseModel):
     weather_provider: str = os.getenv("WEATHER_PROVIDER", "mock")
     weather_base_url: str = os.getenv("WEATHER_BASE_URL", "")
     weather_geocoding_url: str = os.getenv("WEATHER_GEOCODING_URL", "")
+    map_provider: str = os.getenv("MAP_PROVIDER", "mock")
+    amap_api_key: str = os.getenv("AMAP_API_KEY", "")
+    amap_base_url: str = os.getenv("AMAP_BASE_URL", "https://restapi.amap.com")
+    baidu_map_api_key: str = os.getenv("BAIDU_MAP_API_KEY", "")
+    baidu_map_base_url: str = os.getenv("BAIDU_MAP_BASE_URL", "https://api.map.baidu.com")
     database_url: str = os.getenv("DATABASE_URL", "")
     redis_url: str = os.getenv("REDIS_URL", "")
     use_celery: bool = os.getenv("USE_CELERY", "false").lower() == "true"

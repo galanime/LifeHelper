@@ -1,14 +1,24 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
-class ChatRequest(BaseModel):
+class ChatRequestBase(BaseModel):
     session_id: str = Field(default="demo-session")
     message: str
 
+    @field_validator("message")
+    @classmethod
+    def message_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("message must not be blank")
+        return value.strip()
 
-class AsyncChatRequest(BaseModel):
-    session_id: str = Field(default="demo-session")
-    message: str
+
+class ChatRequest(ChatRequestBase):
+    pass
+
+
+class AsyncChatRequest(ChatRequestBase):
+    pass
 
 
 class ToolItem(BaseModel):
@@ -29,6 +39,7 @@ class TaskNodeModel(BaseModel):
 class TraceStep(BaseModel):
     step: str
     detail: str
+    task_id: str | None = None
     tool: str | None = None
     status: str
     error_category: str | None = None
@@ -99,6 +110,7 @@ class ReplayEvent(BaseModel):
     title: str
     detail: str
     status: str
+    task_id: str | None = None
     tool: str | None = None
     started_at: str | None = None
     duration_ms: float = 0.0
@@ -134,6 +146,7 @@ class ProgressSnapshotResponse(BaseModel):
     completed_steps: list[str] = Field(default_factory=list)
     pending_steps: list[str] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
+    tasks: list[TaskNodeModel] = Field(default_factory=list)
     trace_tail: list[TraceStep] = Field(default_factory=list)
 
 
@@ -171,6 +184,9 @@ class RuntimeStatusResponse(BaseModel):
     weather_provider: str
     weather_ready: bool
     weather_message: str
+    map_provider: str
+    map_ready: bool
+    map_message: str
     session_backend: str
     session_ready: bool
     session_message: str

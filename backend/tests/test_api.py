@@ -27,6 +27,9 @@ def test_runtime_status_reports_current_configuration() -> None:
     assert payload["weather_provider"]
     assert isinstance(payload["weather_ready"], bool)
     assert isinstance(payload["weather_message"], str)
+    assert payload["map_provider"]
+    assert isinstance(payload["map_ready"], bool)
+    assert isinstance(payload["map_message"], str)
     assert payload["session_backend"] in {"memory", "redis", "postgres"}
     assert isinstance(payload["session_message"], str)
     assert payload["queue_mode"] in {"inline", "celery"}
@@ -44,6 +47,7 @@ def test_ready_status_reports_default_stack_ready() -> None:
     assert payload["checks"]["service"] is True
     assert payload["checks"]["search"] is True
     assert payload["checks"]["weather"] is True
+    assert payload["checks"]["map"] is True
     assert payload["checks"]["session"] is True
     assert payload["checks"]["queue"] is True
     assert payload["checks"]["auth"] is True
@@ -144,6 +148,7 @@ def test_progress_reports_idle_session_state() -> None:
         "completed_steps": [],
         "pending_steps": [],
         "errors": [],
+        "tasks": [],
         "trace_tail": [],
     }
 
@@ -260,13 +265,13 @@ def test_chat_pipeline(tmp_path) -> None:
         assert response.status_code == 200
         payload = response.json()
         assert payload["intent"] == "planning"
-        assert len(payload["tasks"]) == 3
+        assert len(payload["tasks"]) == 6
         assert "calendar_manager" in payload["tools_used"]
         assert payload["answer"] if "answer" in payload else True
         assert payload["evaluation"]["task_completion_rate"] == 1.0
-        assert payload["evaluation"]["completed_tasks"] == 3
-        assert payload["evaluation"]["total_tasks"] == 3
-        assert payload["evaluation"]["tool_successes"] == 3
+        assert payload["evaluation"]["completed_tasks"] == 6
+        assert payload["evaluation"]["total_tasks"] == 6
+        assert payload["evaluation"]["tool_successes"] == 6
         assert payload["evaluation"]["tool_failures"] == 0
         assert payload["evaluation"]["tool_selection_accuracy"] == 1.0
         assert payload["evaluation"]["trace_steps"] == len(payload["trace"])
@@ -274,6 +279,9 @@ def test_chat_pipeline(tmp_path) -> None:
         assert payload["evaluation"]["response_time_ms"] >= 0
         assert all(entry["started_at"] for entry in payload["trace"])
         assert all(entry["duration_ms"] >= 0 for entry in payload["trace"])
+        assert {entry["task_id"] for entry in payload["trace"] if entry["step"] == "tool"} == {
+            task["id"] for task in payload["tasks"]
+        }
         assert any("Suggested schedule:" in entry["detail"] for entry in payload["trace"] if entry["step"] == "tool")
 
         dashboard_response = client.get("/api/evaluations")
@@ -282,9 +290,9 @@ def test_chat_pipeline(tmp_path) -> None:
         assert dashboard["runs"] == 1
         assert dashboard["average_task_completion_rate"] == 1.0
         assert dashboard["average_response_time_ms"] == payload["evaluation"]["response_time_ms"]
-        assert dashboard["completed_tasks"] == 3
-        assert dashboard["total_tasks"] == 3
-        assert dashboard["tool_successes"] == 3
+        assert dashboard["completed_tasks"] == 6
+        assert dashboard["total_tasks"] == 6
+        assert dashboard["tool_successes"] == 6
         assert dashboard["tool_failures"] == 0
         assert dashboard["average_tool_selection_accuracy"] == 1.0
         assert dashboard["trace_steps"] == payload["evaluation"]["trace_steps"]
@@ -316,6 +324,8 @@ def test_chat_pipeline(tmp_path) -> None:
         assert progress["current_step"] == "final"
         assert progress["pending_steps"] == []
         assert "final" in progress["completed_steps"]
+        assert [task["id"] for task in progress["tasks"]] == [task["id"] for task in payload["tasks"]]
+        assert all(task["status"] == "done" for task in progress["tasks"])
         assert progress["trace_tail"]
 
         report_response = client.get("/api/sessions/test-session/debug-report")
@@ -346,6 +356,24 @@ def test_chat_pipeline(tmp_path) -> None:
     finally:
         service_module.agent_service.evaluation_store = previous_store
         service_module.agent_service.latest_responses = previous_responses
+
+
+def test_chat_rejects_blank_message() -> None:
+    response = client.post(
+        "/api/chat",
+        json={"session_id": "blank-session", "message": "   "},
+    )
+
+    assert response.status_code == 422
+
+
+def test_async_chat_rejects_blank_message() -> None:
+    response = client.post(
+        "/api/chat/async",
+        json={"session_id": "blank-async-session", "message": "\n\t"},
+    )
+
+    assert response.status_code == 422
 
 
 def test_weather_chat_pipeline() -> None:

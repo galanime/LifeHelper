@@ -1,10 +1,12 @@
 import { Card, Col, Progress, Row, Space, Tag, Typography } from "antd";
 
+import type { AppCopy } from "../lib/i18n";
 import type { DemoReadiness, DemoReadinessItem } from "../lib/types";
 
 const { Text, Title } = Typography;
 
 type DemoReadinessPanelProps = {
+  copy: AppCopy["readiness"];
   readiness: DemoReadiness | null;
 };
 
@@ -18,7 +20,7 @@ function statusColor(status: DemoReadinessItem["status"]) {
   return "default";
 }
 
-export function DemoReadinessPanel({ readiness }: DemoReadinessPanelProps) {
+export function DemoReadinessPanel({ copy, readiness }: DemoReadinessPanelProps) {
   if (!readiness) {
     return null;
   }
@@ -27,9 +29,9 @@ export function DemoReadinessPanel({ readiness }: DemoReadinessPanelProps) {
     <Card className="surface-card" variant="borderless">
       <div className="panel-heading-row">
         <div>
-          <Text className="panel-kicker">Readiness</Text>
+          <Text className="panel-kicker">{copy.kicker}</Text>
           <Title level={3} className="panel-title">
-            Demo Readiness Map
+            {copy.title}
           </Title>
         </div>
         <div className="readiness-score">
@@ -50,7 +52,7 @@ export function DemoReadinessPanel({ readiness }: DemoReadinessPanelProps) {
               </Space>
               <Progress percent={Math.round(item.completion * 100)} size="small" />
               <Text className="readiness-summary">{item.summary}</Text>
-              {item.next_step ? <Text className="readiness-next">Next: {item.next_step}</Text> : null}
+              {item.next_step ? <Text className="readiness-next">{copy.next}: {item.next_step}</Text> : null}
             </div>
           </Col>
         ))}

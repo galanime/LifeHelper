@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DownloadOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import {
   Alert,
@@ -17,11 +17,13 @@ import {
 } from "antd";
 
 import { fetchDebugReport, fetchSessionReplay } from "../lib/api";
+import type { AppCopy } from "../lib/i18n";
 import type { ReplayEvent, SessionReplay, TaskNode, TraceStep } from "../lib/types";
 
 const { Text, Title } = Typography;
 
 type TracePanelProps = {
+  copy: AppCopy["trace"];
   trace: TraceStep[];
   tasks: TaskNode[];
   sessionId: string;
@@ -33,14 +35,21 @@ function downloadMarkdown(filename: string, markdown: string) {
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
   anchor.click();
-  URL.revokeObjectURL(url);
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
+export function TracePanel({ copy, trace, tasks, sessionId }: TracePanelProps) {
   const [downloadLoading, setDownloadLoading] = useState(false);
   const [replayLoading, setReplayLoading] = useState(false);
   const [replay, setReplay] = useState<SessionReplay | null>(null);
+
+  useEffect(() => {
+    setReplay(null);
+  }, [sessionId]);
   const completedTasks = tasks.filter((task) => task.status === "done").length;
   const erroredSteps = trace.filter((step) => step.status === "error").length;
   const totalTraceDuration = trace.reduce((total, step) => total + (step.duration_ms ?? 0), 0);
@@ -58,7 +67,7 @@ export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
       const report = await fetchDebugReport(sessionId);
       downloadMarkdown(`lifehelper-debug-${sessionId}.md`, report.markdown);
     } catch (err) {
-      message.error(err instanceof Error ? err.message : "Failed to download debug report");
+      message.error(err instanceof Error ? err.message : copy.downloadFailed);
     } finally {
       setDownloadLoading(false);
     }
@@ -70,10 +79,10 @@ export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
       const payload = await fetchSessionReplay(sessionId);
       setReplay(payload);
       if (!payload.available) {
-        message.info("No completed replay is available for this session yet");
+        message.info(copy.replayUnavailable);
       }
     } catch (err) {
-      message.error(err instanceof Error ? err.message : "Failed to load session replay");
+      message.error(err instanceof Error ? err.message : copy.replayFailed);
     } finally {
       setReplayLoading(false);
     }
@@ -99,37 +108,37 @@ export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
     <Card className="surface-card" variant="borderless">
       <div className="panel-heading-row">
         <div>
-          <Text className="panel-kicker">Execution</Text>
+          <Text className="panel-kicker">{copy.kicker}</Text>
           <Title level={3} className="panel-title">
-            Execution Dashboard
+            {copy.title}
           </Title>
         </div>
         <Space wrap>
           <Button icon={<PlayCircleOutlined />} loading={replayLoading} onClick={handleLoadReplay}>
-            Load Replay
+            {copy.loadReplay}
           </Button>
           <Button
             icon={<DownloadOutlined />}
             loading={downloadLoading}
             onClick={handleDownloadReport}
           >
-            Download Debug Report
+            {copy.downloadReport}
           </Button>
         </Space>
       </div>
       <div className="execution-summary">
         <Row gutter={[12, 12]}>
           <Col xs={12} md={6}>
-            <Statistic title="Trace steps" value={trace.length} />
+            <Statistic title={copy.traceSteps} value={trace.length} />
           </Col>
           <Col xs={12} md={6}>
-            <Statistic title="Tasks done" value={`${completedTasks}/${tasks.length}`} />
+            <Statistic title={copy.tasksDone} value={`${completedTasks}/${tasks.length}`} />
           </Col>
           <Col xs={12} md={6}>
-            <Statistic title="Errors" value={erroredSteps} />
+            <Statistic title={copy.errors} value={erroredSteps} />
           </Col>
           <Col xs={12} md={6}>
-            <Statistic title="Trace time" value={totalTraceDuration} precision={0} suffix="ms" />
+            <Statistic title={copy.traceTime} value={totalTraceDuration} precision={0} suffix="ms" />
           </Col>
         </Row>
         <Progress
@@ -143,18 +152,18 @@ export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
         <Card className="replay-card" variant="borderless">
           <div className="panel-heading-row compact">
             <div>
-              <Text className="panel-kicker">Replay</Text>
+              <Text className="panel-kicker">{copy.replayKicker}</Text>
               <Title level={5} className="panel-title">
-                Session Execution Replay
+                {copy.replayTitle}
               </Title>
             </div>
             <Space wrap>
               <Tag color={replay.available ? "success" : "default"}>
-                {replay.available ? "Available" : "Waiting for completed run"}
+                {replay.available ? copy.available : copy.waitingRun}
               </Tag>
               {replay.evaluation ? (
                 <Tag color="blue">
-                  Completion {Math.round(replay.evaluation.task_completion_rate * 100)}%
+                  {copy.completion} {Math.round(replay.evaluation.task_completion_rate * 100)}%
                 </Tag>
               ) : null}
             </Space>
@@ -165,8 +174,8 @@ export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
             <Alert
               type="info"
               showIcon
-              message="No replay yet"
-              description="Run the agent once, then load the replay to inspect intent analysis, task graph creation, tool calls, and answer synthesis."
+              message={copy.noReplay}
+              description={copy.noReplayDescription}
             />
           )}
         </Card>
@@ -174,12 +183,14 @@ export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
       <div className="dag-card">
         <div className="panel-heading-row compact">
           <div>
-            <Text className="panel-kicker">DAG</Text>
+            <Text className="panel-kicker">{copy.dagKicker}</Text>
             <Title level={5} className="panel-title">
-              Task Dependency Graph
+              {copy.dagTitle}
             </Title>
           </div>
-          <Tag color={tasks.length ? "processing" : "default"}>{tasks.length} nodes</Tag>
+          <Tag color={tasks.length ? "processing" : "default"}>
+            {tasks.length} {copy.nodes}
+          </Tag>
         </div>
         {tasks.length ? (
           <>
@@ -195,7 +206,7 @@ export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
                       <Tag color="geekblue">{task.tool}</Tag>
                     </Space>
                     <Text className="dag-node-deps">
-                      {task.depends_on.length ? `Depends on ${task.depends_on.join(", ")}` : "Root task"}
+                      {task.depends_on.length ? `${copy.dependsOn} ${task.depends_on.join(", ")}` : copy.rootTask}
                     </Text>
                   </div>
                 </div>
@@ -209,7 +220,7 @@ export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
                   </Tag>
                 ))
               ) : (
-                <Tag>No dependencies</Tag>
+                <Tag>{copy.noDependencies}</Tag>
               )}
             </div>
           </>
@@ -217,14 +228,14 @@ export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
           <Alert
             type="info"
             showIcon
-            message="No task graph yet"
-            description="Run the agent once to see the decomposed task DAG."
+            message={copy.emptyDag}
+            description={copy.emptyDagDescription}
           />
         )}
       </div>
       <Row gutter={[18, 18]}>
         <Col xs={24} xl={12}>
-          <Title level={5}>Trace Steps</Title>
+          <Title level={5}>{copy.traceSteps}</Title>
           <List
             dataSource={trace}
             renderItem={(item: TraceStep) => (
@@ -242,7 +253,7 @@ export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
           />
         </Col>
         <Col xs={24} xl={12}>
-          <Title level={5}>Task Nodes</Title>
+          <Title level={5}>{copy.dagTitle}</Title>
           <List
             dataSource={tasks}
             renderItem={(task: TaskNode) => (
@@ -250,7 +261,7 @@ export function TracePanel({ trace, tasks, sessionId }: TracePanelProps) {
                 <List.Item.Meta title={task.title} description={task.tool} />
                 <div className="task-tag-row">
                   <Tag color={task.status === "done" ? "success" : "warning"}>{task.status}</Tag>
-                  <Tag>{task.depends_on.length ? task.depends_on.join(", ") : "No dependencies"}</Tag>
+                  <Tag>{task.depends_on.length ? task.depends_on.join(", ") : copy.noDependencies}</Tag>
                 </div>
               </List.Item>
             )}

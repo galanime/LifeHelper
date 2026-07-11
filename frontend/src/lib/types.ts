@@ -1,6 +1,7 @@
 export type TraceStep = {
   step: string;
   detail: string;
+  task_id?: string | null;
   tool?: string | null;
   status: string;
   error_category?: string | null;
@@ -115,6 +116,7 @@ export type ReplayEvent = {
   title: string;
   detail: string;
   status: string;
+  task_id?: string | null;
   tool?: string | null;
   started_at?: string | null;
   duration_ms: number;
@@ -140,6 +142,7 @@ export type ProgressSnapshot = {
   completed_steps: string[];
   pending_steps: string[];
   errors: string[];
+  tasks: TaskNode[];
   trace_tail: TraceStep[];
 };
 
@@ -172,6 +175,9 @@ export type RuntimeStatus = {
   weather_provider: string;
   weather_ready: boolean;
   weather_message: string;
+  map_provider: string;
+  map_ready: boolean;
+  map_message: string;
   session_backend: string;
   session_ready: boolean;
   session_message: string;

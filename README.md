@@ -181,6 +181,11 @@ SEARCH_BASE_URL=
 WEATHER_PROVIDER=mock
 WEATHER_BASE_URL=
 WEATHER_GEOCODING_URL=
+MAP_PROVIDER=mock
+AMAP_API_KEY=
+AMAP_BASE_URL=https://restapi.amap.com
+BAIDU_MAP_API_KEY=
+BAIDU_MAP_BASE_URL=https://api.map.baidu.com
 DATABASE_URL=
 REDIS_URL=
 SESSION_BACKEND=memory
@@ -216,6 +221,12 @@ Weather provider modes:
 
 - `WEATHER_PROVIDER=mock`: no remote weather call
 - `WEATHER_PROVIDER=open-meteo`: set `WEATHER_BASE_URL` and `WEATHER_GEOCODING_URL`
+
+Map provider modes:
+
+- `MAP_PROVIDER=mock`: no remote map call
+- `MAP_PROVIDER=amap`: set `AMAP_API_KEY`; route and POI tools call AMap Web Service APIs
+- `MAP_PROVIDER=baidu`: set `BAIDU_MAP_API_KEY`; route and POI tools call Baidu Map Web Service APIs
 
 Evaluation history defaults to local JSONL at `backend/data/evaluations.jsonl`. The `backend/data/` directory is ignored by git. For multi-instance deployments, set `EVALUATION_STORE_BACKEND=postgres` with `DATABASE_URL`; if PostgreSQL is unavailable, the backend falls back to JSONL.
 

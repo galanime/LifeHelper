@@ -2,21 +2,23 @@ import { useState } from "react";
 import { Button, Card, Input, List, Space, Tag, Typography, message } from "antd";
 
 import { runTool } from "../lib/api";
+import type { AppCopy } from "../lib/i18n";
 import type { ToolItem } from "../lib/types";
 
 const { Text, Title } = Typography;
 
 type ToolCatalogPanelProps = {
+  copy: AppCopy["toolCatalog"];
   tools: ToolItem[];
 };
 
-export function ToolCatalogPanel({ tools }: ToolCatalogPanelProps) {
+export function ToolCatalogPanel({ copy, tools }: ToolCatalogPanelProps) {
   const [manualInputs, setManualInputs] = useState<Record<string, string>>({});
   const [manualResults, setManualResults] = useState<Record<string, string>>({});
   const [runningTool, setRunningTool] = useState<string | null>(null);
 
   const runCatalogTool = async (tool: ToolItem) => {
-    const prompt = manualInputs[tool.name] || samplePromptForTool(tool.name);
+    const prompt = manualInputs[tool.name] || samplePromptForTool(copy, tool.name);
     setRunningTool(tool.name);
     try {
       const response = await runTool({
@@ -32,10 +34,10 @@ export function ToolCatalogPanel({ tools }: ToolCatalogPanelProps) {
         [tool.name]: response.error ?? response.output,
       }));
       if (response.status === "error") {
-        message.error(response.error ?? `${tool.name} failed`);
+        message.error(response.error ?? `${tool.name} ${copy.failed}`);
       }
     } catch (err) {
-      message.error(err instanceof Error ? err.message : `${tool.name} failed`);
+      message.error(err instanceof Error ? err.message : `${tool.name} ${copy.failed}`);
     } finally {
       setRunningTool(null);
     }
@@ -43,9 +45,9 @@ export function ToolCatalogPanel({ tools }: ToolCatalogPanelProps) {
 
   return (
     <Card className="surface-card" variant="borderless">
-      <Text className="panel-kicker">Catalog</Text>
+      <Text className="panel-kicker">{copy.kicker}</Text>
       <Title level={3} className="panel-title">
-        Available Tools
+        {copy.title}
       </Title>
       <List
         itemLayout="vertical"
@@ -66,7 +68,7 @@ export function ToolCatalogPanel({ tools }: ToolCatalogPanelProps) {
               <Space.Compact className="full-width">
                 <Input
                   value={manualInputs[tool.name] ?? ""}
-                  placeholder={samplePromptForTool(tool.name)}
+                  placeholder={samplePromptForTool(copy, tool.name)}
                   onChange={(event) =>
                     setManualInputs((current) => ({
                       ...current,
@@ -75,7 +77,7 @@ export function ToolCatalogPanel({ tools }: ToolCatalogPanelProps) {
                   }
                 />
                 <Button loading={runningTool === tool.name} onClick={() => void runCatalogTool(tool)}>
-                  Run
+                  {copy.run}
                 </Button>
               </Space.Compact>
               {manualResults[tool.name] ? (
@@ -89,16 +91,6 @@ export function ToolCatalogPanel({ tools }: ToolCatalogPanelProps) {
   );
 }
 
-function samplePromptForTool(toolName: string): string {
-  const samples: Record<string, string> = {
-    web_search: "Shanghai weekend trip ideas",
-    calendar_manager: "List current calendar events",
-    weather_lookup: "Shanghai weekend weather",
-    route_planner: "Bund to Xintiandi by transit",
-    food_recommender: "Coffee and dinner near the Bund",
-    deal_finder: "Brunch coupon comparison",
-    image_inspector: "Screenshot of a travel planning app",
-    note_generator: "Summarize this manual tool run.",
-  };
-  return samples[toolName] ?? "Try this tool with a short request";
+function samplePromptForTool(copy: AppCopy["toolCatalog"], toolName: string): string {
+  return copy.samples[toolName as keyof typeof copy.samples] ?? copy.samples.fallback;
 }

@@ -2,11 +2,13 @@ import { useState } from "react";
 import { Button, Card, Col, Form, Input, InputNumber, Row, Space, Statistic, Tag, Typography, message } from "antd";
 
 import { runTool } from "../lib/api";
+import type { AppCopy } from "../lib/i18n";
 import type { ProgressSnapshot, ReadyStatus, RuntimeStatus } from "../lib/types";
 
 const { Text, Title } = Typography;
 
 type ToolPanelProps = {
+  copy: AppCopy["toolPanel"];
   toolsUsed: string[];
   lastIntent?: string | null;
   completedSteps: string[];
@@ -16,15 +18,15 @@ type ToolPanelProps = {
 };
 
 export function ToolPanel(props: ToolPanelProps) {
-  const { toolsUsed, lastIntent, completedSteps, runtimeStatus, readyStatus, progressSnapshot } = props;
+  const { copy, toolsUsed, lastIntent, completedSteps, runtimeStatus, readyStatus, progressSnapshot } = props;
   const [calendarLoading, setCalendarLoading] = useState(false);
   const [calendarResult, setCalendarResult] = useState("");
   const [calendarForm] = Form.useForm();
   const calendarDefaults = {
-    title: "Portfolio review",
+    title: copy.calendarDefaults.title,
     start: "2026-06-18T09:00:00",
     end: "2026-06-18T10:00:00",
-    location: "Home desk",
+    location: copy.calendarDefaults.location,
     reminder_minutes: 20,
   };
 
@@ -39,10 +41,10 @@ export function ToolPanel(props: ToolPanelProps) {
       });
       setCalendarResult(response.error ?? response.output);
       if (response.status === "error") {
-        message.error(response.error ?? "Calendar action failed");
+        message.error(response.error ?? copy.calendarFailed);
       }
     } catch (err) {
-      message.error(err instanceof Error ? err.message : "Calendar action failed");
+      message.error(err instanceof Error ? err.message : copy.calendarFailed);
     } finally {
       setCalendarLoading(false);
     }
@@ -50,26 +52,26 @@ export function ToolPanel(props: ToolPanelProps) {
 
   return (
     <Card className="surface-card" variant="borderless">
-      <Text className="panel-kicker">State</Text>
+      <Text className="panel-kicker">{copy.kicker}</Text>
       <Title level={3} className="panel-title">
-        Tool And Session Status
+        {copy.title}
       </Title>
       <Row gutter={[12, 12]} className="stat-grid-row">
         <Col span={8}>
-          <Statistic title="Last intent" value={lastIntent ?? "none"} />
+          <Statistic title={copy.lastIntent} value={lastIntent ?? copy.none} />
         </Col>
         <Col span={8}>
-          <Statistic title="Tools used" value={toolsUsed.length} />
+          <Statistic title={copy.toolsUsed} value={toolsUsed.length} />
         </Col>
         <Col span={8}>
-          <Statistic title="Completed steps" value={completedSteps.length} />
+          <Statistic title={copy.completedSteps} value={completedSteps.length} />
         </Col>
       </Row>
       <div className="tag-cluster">
-        {toolsUsed.length ? toolsUsed.map((tool) => <Tag key={tool}>{tool}</Tag>) : <Tag>No tools yet</Tag>}
+        {toolsUsed.length ? toolsUsed.map((tool) => <Tag key={tool}>{tool}</Tag>) : <Tag>{copy.noTools}</Tag>}
       </div>
       <div className="manual-tool-runner">
-        <Text strong>Calendar quick actions</Text>
+        <Text strong>{copy.calendarActions}</Text>
         <Form
           form={calendarForm}
           layout="vertical"
@@ -78,27 +80,27 @@ export function ToolPanel(props: ToolPanelProps) {
         >
           <Row gutter={[10, 0]}>
             <Col xs={24} md={12}>
-              <Form.Item name="title" label="Title">
+              <Form.Item name="title" label={copy.titleField}>
                 <Input />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item name="location" label="Location">
+              <Form.Item name="location" label={copy.location}>
                 <Input />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item name="start" label="Start">
+              <Form.Item name="start" label={copy.start}>
                 <Input placeholder="2026-06-18T09:00:00" />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item name="end" label="End">
+              <Form.Item name="end" label={copy.end}>
                 <Input placeholder="2026-06-18T10:00:00" />
               </Form.Item>
             </Col>
             <Col xs={24} md={12}>
-              <Form.Item name="reminder_minutes" label="Reminder minutes">
+              <Form.Item name="reminder_minutes" label={copy.reminderMinutes}>
                 <InputNumber min={0} className="full-width" />
               </Form.Item>
             </Col>
@@ -106,13 +108,13 @@ export function ToolPanel(props: ToolPanelProps) {
         </Form>
         <Space wrap>
           <Button loading={calendarLoading} onClick={() => void runCalendarAction("add_event")}>
-            Add Event
+            {copy.addEvent}
           </Button>
           <Button loading={calendarLoading} onClick={() => void runCalendarAction("check_conflict")}>
-            Check Conflict
+            {copy.checkConflict}
           </Button>
           <Button loading={calendarLoading} onClick={() => void runCalendarAction("list_events")}>
-            List Events
+            {copy.listEvents}
           </Button>
         </Space>
         {calendarResult ? <pre className="tool-run-output">{calendarResult}</pre> : null}
@@ -120,19 +122,19 @@ export function ToolPanel(props: ToolPanelProps) {
       {progressSnapshot ? (
         <div className="progress-snapshot">
           <div className="progress-snapshot-header">
-            <Text strong>Current progress</Text>
+            <Text strong>{copy.currentProgress}</Text>
             <Tag color={progressSnapshot.status === "completed" ? "success" : "processing"}>
               {progressSnapshot.status}
             </Tag>
           </div>
           <div className="progress-snapshot-body">
-            <div className="runtime-note">Step: {progressSnapshot.current_step}</div>
+            <div className="runtime-note">{copy.step}: {progressSnapshot.current_step}</div>
             <div className="runtime-note">
-              Tool: {progressSnapshot.current_tool ?? "none"} | Pending:{" "}
-              {progressSnapshot.pending_steps.length ? progressSnapshot.pending_steps.join(", ") : "none"}
+              {copy.tool}: {progressSnapshot.current_tool ?? copy.none} | {copy.pending}: {" "}
+              {progressSnapshot.pending_steps.length ? progressSnapshot.pending_steps.join(", ") : copy.none}
             </div>
             <div className="runtime-note">
-              Errors: {progressSnapshot.errors.length ? progressSnapshot.errors.join("; ") : "none"}
+              {copy.errors}: {progressSnapshot.errors.length ? progressSnapshot.errors.join("; ") : copy.none}
             </div>
           </div>
         </div>
@@ -140,11 +142,11 @@ export function ToolPanel(props: ToolPanelProps) {
       {readyStatus ? (
         <div className="readiness-strip">
           <Tag color={readyStatus.ready ? "success" : "warning"}>
-            Stack Ready: {readyStatus.ready ? "yes" : "no"}
+            {copy.stackReady}: {readyStatus.ready ? copy.yes : copy.no}
           </Tag>
           {Object.entries(readyStatus.checks).map(([key, value]) => (
             <Tag color={value ? "processing" : "default"} key={key}>
-              {key}: {value ? "ok" : "missing"}
+              {key}: {value ? copy.ok : copy.missing}
             </Tag>
           ))}
         </div>
@@ -160,6 +162,9 @@ export function ToolPanel(props: ToolPanelProps) {
             </Tag>
             <Tag color={runtimeStatus.weather_ready ? "success" : "default"}>
               Weather: {runtimeStatus.weather_provider}
+            </Tag>
+            <Tag color={runtimeStatus.map_ready ? "success" : "default"}>
+              Map: {runtimeStatus.map_provider}
             </Tag>
             <Tag color={runtimeStatus.session_ready ? "processing" : "warning"}>
               Session: {runtimeStatus.session_backend}
@@ -178,6 +183,7 @@ export function ToolPanel(props: ToolPanelProps) {
               </div>
             ))}
             <div className="runtime-note">{runtimeStatus.llm_message}</div>
+            <div className="runtime-note">{runtimeStatus.map_message}</div>
           </div>
         </>
       ) : null}
