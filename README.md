@@ -14,7 +14,7 @@
   <a href="https://github.com/galanime/LifeHelper/stargazers"><img src="https://img.shields.io/github/stars/galanime/LifeHelper?style=flat-square&color=f59e0b" alt="Stars"></a>
   <a href="https://github.com/galanime/LifeHelper/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green?style=flat-square" alt="License"></a>
   <a href="https://github.com/galanime/LifeHelper/actions"><img src="https://img.shields.io/badge/build-passing-brightgreen?style=flat-square" alt="Build"></a>
-  <a href="#"><img src="https://img.shields.io/badge/tests-105%20passed-success?style=flat-square&logo=pytest" alt="Tests"></a>
+  <a href="#"><img src="https://img.shields.io/badge/tests-112%20passed-success?style=flat-square&logo=pytest" alt="Tests"></a>
   <a href="#"><img src="https://img.shields.io/badge/version-v1.0-blue?style=flat-square" alt="Version"></a>
 </p>
 
@@ -109,7 +109,7 @@ npm run dev
 # Backend tests
 cd backend
 py -m pytest
-# → 105 passed (14 test files, covering API, auth, queue, service, session, provider, tools, intents, evaluation, debug report)
+# → 112 passed (14 test files, covering API, auth, queue, service, session, provider, tools, intents, evaluation, debug report)
 
 # Frontend build
 cd frontend
